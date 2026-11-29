@@ -22,5 +22,9 @@ RedirectMatch 404 "^/(tools|Photo_carousel_originals|Photo_carousel/_removed)(/|
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), browsing-topics=()"
     Header always set Cross-Origin-Opener-Policy "same-origin"
+    # Pages: Cloudflare must not change them (it injects inline scripts that the policy above blocks).
+    <FilesMatch "\.(html?|php)$">
+        Header merge Cache-Control "no-transform"
+    </FilesMatch>
     Header always unset X-Powered-By
 </IfModule>
