@@ -1,3 +1,13 @@
+// Security (Content-Security-Policy, 2026-11-29): images say what to do if they fail with data-onerror instead of an
+// inline onerror handler.
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.onerror) return;
+  if (img.dataset.onerror === 'hide') img.style.display = 'none';
+  if (img.dataset.onerror === 'no-margin') img.style.marginRight = '0';
+  delete img.dataset.onerror;
+}, true);
+
 /**
  * North Vows Photography Portfolio - Core Application Logic
  * Backed by a PHP + MySQL server API for permanent, shared storage.

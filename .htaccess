@@ -1,0 +1,26 @@
+# North Vows Photography — security (2026-11-29): headers, no folder listings, private files refused.
+Options -Indexes
+# Never serve version control, editor/backup files, archives, logs, databases, scripts or settings.
+RedirectMatch 404 "(?i)(^|/)\.(git|github|gitignore|gitattributes|env|svn|hg|DS_Store|user\.ini|vscode|idea)(/|$)"
+<FilesMatch "(?i)(\.(bak|old|orig|save|swp|sql|log|sh|ini|dist|zip|tar|gz|tgz|rar|7z|py|lock|md|yml|yaml|docx?)|~)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
+# Server-side settings, the database setup file, tools and removed photos are never served.
+<FilesMatch "^(config.*\.php|setup\.sql|package(-lock)?\.json)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
+RedirectMatch 404 "^/(tools|Photo_carousel_originals|Photo_carousel/_removed)(/|$)"
+<IfModule mod_headers.c>
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://graph.instagram.com; frame-src https://www.google.com https://www.instagram.com; media-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests"
+    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), browsing-topics=()"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always unset X-Powered-By
+</IfModule>

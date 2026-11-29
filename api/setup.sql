@@ -40,9 +40,8 @@ CREATE TABLE IF NOT EXISTS `nv_instagram` (
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Insert default passcode setting (INSERT IGNORE: never overwrites an existing passcode)
-INSERT IGNORE INTO `nv_settings` (`setting_key`, `setting_value`)
-VALUES ('passcode', 'change_me');  -- set your own; must match DEFAULT_PASSCODE in config.php
+-- No passcode is stored here (this repository is public). The admin passcode comes from DEFAULT_PASSCODE in the
+-- private api/config.php until it is changed in the admin panel (at least 10 characters).
 
 -- Location update (Oct 2026): settings saved in the DB override the defaults in app.js,
 -- so re-run these if the site still shows the old London / street address.

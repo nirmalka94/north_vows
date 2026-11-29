@@ -33,8 +33,7 @@
     <!-- Fonts (loaded in parallel with the stylesheet) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@200;300;400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@200;300;400;500;600&display=swap"></noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@200;300;400;500;600&display=swap">
     <!-- First hero photo: fetched right away so it can appear before any script runs -->
     <link rel="preload" as="image" href="Assets/hero-first.jpg" fetchpriority="high">
 
@@ -100,7 +99,7 @@
     <header class="navbar" id="navbar">
         <div class="container">
             <a href="#home" class="logo" aria-label="North Vows Home">
-                <img src="Assets/logo-sm.png" alt="North Vows Logo" width="51" height="38" onerror="this.onerror=null; this.style.marginRight='0';">
+                <img src="Assets/logo-sm.png" alt="North Vows Logo" width="51" height="38" data-onerror="no-margin">
                 <span class="logo-text">NORTH VOWS PHOTOGRAPHY</span>
             </a>
             
@@ -821,7 +820,7 @@
             <!-- Admin Lock Screen -->
             <div class="admin-lockscreen" id="adminLockscreen">
                 <div class="lock-logo">
-                    <img src="Assets/logo-sm.png" alt="North Vows Logo" loading="lazy" onerror="this.onerror=null; this.style.display='none';">
+                    <img src="Assets/logo-sm.png" alt="North Vows Logo" loading="lazy" data-onerror="hide">
                 </div>
                 <div class="lock-form">
                     <h3>Portfolio Manager</h3>

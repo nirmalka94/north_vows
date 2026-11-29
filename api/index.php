@@ -37,10 +37,13 @@ try {
         ]
     );
 } catch (PDOException $e) {
-    respond(500, ['error' => 'Database connection failed: ' . $e->getMessage()]);
+    error_log('North Vows API: database connection failed: ' . $e->getMessage());
+    respond(500, ['error' => 'The server is having a problem. Please try again later.']);
 }
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
+/** Image types accepted for uploads, and the only extensions an uploaded file can get. */
+const IMAGE_EXT = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
 function respond(int $code, array $data): void {
     http_response_code($code);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -54,9 +57,54 @@ function getPasscode(PDO $pdo): string {
     return $row ? $row['setting_value'] : DEFAULT_PASSCODE;
 }
 
+/**
+ * The visitor's address for the wrong-passcode limit. CF-Connecting-IP is believed only when the request really comes
+ * from Cloudflare (otherwise anyone could send a new made-up address with every guess).
+ */
+function clientIp(): string {
+    $remote = $_SERVER['REMOTE_ADDR'] ?? '';
+    $cf = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '';
+    $ranges = ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+        '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+        '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22', '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32',
+        '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32'];
+    if ($cf !== '' && filter_var($cf, FILTER_VALIDATE_IP)) {
+        foreach ($ranges as $range) {
+            [$net, $bits] = explode('/', $range);
+            $a = @inet_pton($remote); $b = @inet_pton($net);
+            if ($a === false || $b === false || strlen($a) !== strlen($b)) continue;
+            $bytes = intdiv((int)$bits, 8); $rem = (int)$bits % 8;
+            if (substr($a, 0, $bytes) !== substr($b, 0, $bytes)) continue;
+            if ($rem && ((ord($a[$bytes]) ^ ord($b[$bytes])) & (0xff << (8 - $rem)) & 0xff)) continue;
+            $remote = $cf; break;
+        }
+    }
+    // IPv6: one home or server usually has a whole /64.
+    if (filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) return bin2hex(substr(inet_pton($remote), 0, 8)) . '::/64';
+    return $remote;
+}
+
+/** At most 10 wrong passcodes per address in 15 minutes (stops guessing). */
+function passcodeLimit(PDO $pdo): void {
+    $pdo->exec('CREATE TABLE IF NOT EXISTS nv_login_attempts (k CHAR(64) NOT NULL, at INT UNSIGNED NOT NULL, KEY k_at (k, at))');
+    $pdo->prepare('DELETE FROM nv_login_attempts WHERE at < ?')->execute([time() - 86400]);
+    $q = $pdo->prepare('SELECT COUNT(*) FROM nv_login_attempts WHERE k = ? AND at > ?');
+    $q->execute([hash('sha256', clientIp()), time() - 900]);
+    if ((int)$q->fetchColumn() >= 10) respond(429, ['error' => 'Too many wrong passcodes. Wait 15 minutes and try again.']);
+}
+function passcodeFailed(PDO $pdo): void {
+    $pdo->prepare('INSERT INTO nv_login_attempts (k, at) VALUES (?, ?)')->execute([hash('sha256', clientIp()), time()]);
+}
+function passcodeOk(PDO $pdo, string $submitted): bool {
+    passcodeLimit($pdo);
+    if ($submitted !== '' && hash_equals(getPasscode($pdo), $submitted)) return true;
+    passcodeFailed($pdo);
+    return false;
+}
+
 function requireAuth(PDO $pdo): void {
     $passcode = $_SERVER['HTTP_X_PASSCODE'] ?? ($_POST['passcode'] ?? '');
-    if ($passcode !== getPasscode($pdo)) {
+    if (!passcodeOk($pdo, (string)$passcode)) {
         respond(401, ['error' => 'Unauthorized — invalid passcode.']);
     }
 }
@@ -160,8 +208,7 @@ switch ($action) {
         // Use whichever source has a value
         $submitted = $fromHeader ?: $fromJson ?: $fromPost;
 
-        $stored = getPasscode($pdo);
-        if ($submitted === $stored) {
+        if (passcodeOk($pdo, (string)$submitted)) {
             respond(200, ['success' => true]);
         } else {
             respond(401, ['success' => false, 'error' => 'Wrong passcode']);
@@ -206,7 +253,7 @@ switch ($action) {
         requireAuth($pdo);
         $body    = json_decode(file_get_contents('php://input'), true);
         $newPass = trim($body['newPasscode'] ?? '');
-        if (strlen($newPass) < 4) respond(400, ['error' => 'Passcode must be at least 4 characters']);
+        if (strlen($newPass) < 10) respond(400, ['error' => 'Passcode must be at least 10 characters']);
         $stmt = $pdo->prepare(
             'INSERT INTO nv_settings (setting_key, setting_value)
              VALUES ("passcode", ?)
@@ -291,8 +338,10 @@ switch ($action) {
                 respond(400, ['error' => 'File exceeds 10 MB limit.']);
             }
 
-            $ext      = pathinfo($file['name'], PATHINFO_EXTENSION);
-            $filename = 'nv_' . uniqid() . '.' . strtolower($ext);
+            // The extension comes from the checked image type, never from the uploaded file's name
+            // (a picture named photo.phtml must not become a runnable file).
+            $ext      = IMAGE_EXT[$mime];
+            $filename = 'nv_' . uniqid() . '.' . $ext;
             $dest     = UPLOAD_DIR . $filename;
 
             if (!move_uploaded_file($file['tmp_name'], $dest)) {
@@ -547,8 +596,8 @@ switch ($action) {
         if ($file['size'] > MAX_UPLOAD_SIZE) {
             respond(400, ['error' => 'File exceeds 10 MB limit.']);
         }
-        $ext      = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $filename = 'nv_img_' . uniqid() . '.' . strtolower($ext);
+        $ext      = IMAGE_EXT[$mime]; // from the checked image type, never from the uploaded name
+        $filename = 'nv_img_' . uniqid() . '.' . $ext;
         $dest     = UPLOAD_DIR . $filename;
         if (!move_uploaded_file($file['tmp_name'], $dest)) {
             respond(500, ['error' => 'Failed to save uploaded file.']);

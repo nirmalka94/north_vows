@@ -1,5 +1,19 @@
-# Prevent direct execution of PHP files in uploads folder
-<FilesMatch "\.php$">
-    Order Deny,Allow
-    Deny from all
+# Uploaded photos only: nothing in this folder may ever run as code, whatever its name.
+Options -Indexes -ExecCGI
+<FilesMatch "(?i)\.(php\d?|phtml|phar|pht|phps|shtml|cgi|pl|py|sh|asp|aspx|jsp|htaccess|html?|svg|js)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Deny,Allow
+        Deny from all
+    </IfModule>
 </FilesMatch>
+<IfModule mod_mime.c>
+    RemoveHandler .php .phtml .php5 .php7 .php8 .phar .pht
+    RemoveType .php .phtml .php5 .php7 .php8 .phar .pht
+</IfModule>
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"
+</IfModule>
